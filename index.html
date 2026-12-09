@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tool-Call Auth & Scope Guard — Concept for Composio</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a27;
+      --surface2: #1b2436;
+      --border: #28354d;
+      --text: #e6edf7;
+      --muted: #93a3bc;
+      --accent: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .banner {
+      background: linear-gradient(135deg, rgba(99,102,241,0.16), rgba(34,197,94,0.08));
+      border: 1px solid rgba(99,102,241,0.4);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #a5b4fc;
+      background: rgba(99,102,241,0.2);
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+    .note { color: var(--muted); font-size: 14px; max-width: 820px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .scenario-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .scenario-btn:hover { border-color: var(--accent); }
+    .scenario-btn.active {
+      border-color: var(--accent);
+      background: rgba(99,102,241,0.16);
+    }
+    .scenario-title { font-weight: 600; font-size: 14px; }
+    .scenario-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      gap: 10px;
+    }
+    .toggle-row:last-child { border-bottom: none; }
+    input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+    .token-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #0d1320;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 10px;
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-ghost {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 600px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 20px; font-weight: 700; margin-top: 2px; }
+    .step-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--muted);
+      border-radius: 9px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .step-item.ALLOW { border-left-color: var(--green); }
+    .step-item.APPROVAL { border-left-color: var(--amber); }
+    .step-item.BLOCK { border-left-color: var(--red); }
+    .step-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tool-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .pill.ALLOW { background: rgba(34,197,94,0.18); color: #86efac; }
+    .pill.APPROVAL { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .pill.BLOCK { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .payload {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #0d1320;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-top: 8px;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+    .approve-bar {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .approve-btn {
+      background: rgba(34,197,94,0.2);
+      color: #86efac;
+      border: 1px solid rgba(34,197,94,0.5);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .reject-btn {
+      background: rgba(239,68,68,0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239,68,68,0.45);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    footer {
+      margin-top: 18px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="banner">
+      <div class="badge">Unofficial Concept by Khushboo Malik for Composio</div>
+      <h1>MCP Tool-Call Permission & OAuth Scope Guard</h1>
+      <p class="note">
+        I was exploring how Composio connects AI agents to production workplace tools and noticed how risky unguarded write calls or expired OAuth scopes can be. So I built a small scope and policy gate that checks every tool call before execution, pauses high-impact writes for approval, and blocks missing scopes. It runs on mock data to show the flow.
+      </p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1. Pick Agent Workflow</h2>
+        <div id="scenarioList"></div>
+
+        <h2 style="margin-top: 18px;">2. Guardrail Policy</h2>
+        <div class="toggle-row">
+          <span>Require human approval for write/money actions</span>
+          <input type="checkbox" id="polApproval" checked />
+        </div>
+        <div class="toggle-row">
+          <span>Block calls with missing or expired OAuth scope</span>
+          <input type="checkbox" id="polScope" checked />
+        </div>
+        <div class="toggle-row">
+          <span>Enforce idempotency key on mutation calls</span>
+          <input type="checkbox" id="polIdem" checked />
+        </div>
+        <div class="toggle-row">
+          <span>Simulate expired Stripe OAuth token</span>
+          <input type="checkbox" id="simExpired" />
+        </div>
+
+        <div class="token-box" id="tokenBox"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Pre-Execution Tool-Call Inspector</h2>
+        <div class="controls">
+          <button class="btn btn-primary" id="runBtn">Run Policy Check</button>
+          <button class="btn btn-ghost" id="resetBtn">Reset Approvals</button>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="stat-label">Auto-Allowed</div><div class="stat-val" id="sAllow" style="color:var(--green)">0</div></div>
+          <div class="stat"><div class="stat-label">Needs Approval</div><div class="stat-val" id="sApp" style="color:var(--amber)">0</div></div>
+          <div class="stat"><div class="stat-label">Blocked</div><div class="stat-val" id="sBlock" style="color:var(--red)">0</div></div>
+          <div class="stat"><div class="stat-label">Executed</div><div class="stat-val" id="sExec">0</div></div>
+        </div>
+
+        <div id="stepsWrap"></div>
+      </div>
+    </div>
+
+    <footer>
+      Mock data only. Tokens shown are masked placeholders. Built by Khushboo Malik (github.com/Khushboo-Malik).
+    </footer>
+  </div>
+
+  <script>
+    const SCENARIOS = [
+      {
+        id: "refund",
+        title: "Support Agent: Billing Dispute Refund",
+        sub: "Zendesk + Stripe + Slack (4 MCP tool calls)",
+        connectedScopes: ["zendesk:tickets.read", "stripe:charges.read", "stripe:refunds.write", "slack:chat.write"],
+        tokenId: "cmp_oauth_••••(sample_token_masked)",
+        calls: [
+          {
+            id: "c1",
+            tool: "zendesk.get_ticket",
+            kind: "READ",
+            scope: "zendesk:tickets.read",
+            idempotencyKey: null,
+            payload: { ticket_id: "ZD-88412", include_comments: true },
+            risk: "Low (read-only lookup)"
+          },
+          {
+            id: "c2",
+            tool: "stripe.get_charge",
+            kind: "READ",
+            scope: "stripe:charges.read",
+            idempotencyKey: null,
+            payload: { charge_id: "ch_mock_9201", account: "acct_••••(sample_masked)" },
+            risk: "Low (read-only payment verification)"
+          },
+          {
+            id: "c3",
+            tool: "stripe.create_refund",
+            kind: "WRITE_MONEY",
+            scope: "stripe:refunds.write",
+            idempotencyKey: "idem_zd88412_refund_v1",
+            payload: { charge_id: "ch_mock_9201", amount_cents: 14900, reason: "duplicate" },
+            risk: "High (moves real funds; irreversible)"
+          },
+          {
+            id: "c4",
+            tool: "slack.post_message",
+            kind: "WRITE",
+            scope: "slack:chat.write",
+            idempotencyKey: "",
+            payload: { channel: "#billing-ops", text: "Refunded $149 for ticket ZD-88412" },
+            risk: "Medium (external team notification; missing idempotency key)"
+          }
+        ]
+      },
+      {
+        id: "pr",
+        title: "DevOps Agent: Hotfix PR & Release",
+        sub: "GitHub + Linear + PagerDuty (4 MCP tool calls)",
+        connectedScopes: ["github:repo.read", "github:pull_requests.write", "linear:issues.write"],
+        tokenId: "cmp_gh_••••(sample_token_masked)",
+        calls: [
+          {
+            id: "g1",
+            tool: "github.get_pr_diff",
+            kind: "READ",
+            scope: "github:repo.read",
+            idempotencyKey: null,
+            payload: { repo: "acme/payments-api", pr_number: 418 },
+            risk: "Low (read-only code inspection)"
+          },
+          {
+            id: "g2",
+            tool: "github.merge_pull_request",
+            kind: "WRITE",
+            scope: "github:pull_requests.write",
+            idempotencyKey: "idem_merge_pr418_sha8a2f",
+            payload: { repo: "acme/payments-api", pr_number: 418, method: "squash" },
+            risk: "High (mutates main branch)"
+          },
+          {
+            id: "g3",
+            tool: "github.delete_repository",
+            kind: "WRITE_DESTRUCTIVE",
+            scope: "github:delete_repo",
+            idempotencyKey: null,
+            payload: { repo: "acme/payments-api-staging" },
+            risk: "Critical (hallucinated destructive tool call; scope not granted)"
+          },
+          {
+            id: "g4",
+            tool: "linear.update_issue",
+            kind: "WRITE",
+            scope: "linear:issues.write",
+            idempotencyKey: "idem_lin_eng902_done",
+            payload: { issue_id: "ENG-902", state: "Deployed" },
+            risk: "Low-Medium (state transition)"
+          }
+        ]
+      },
+      {
+        id: "crm",
+        title: "GTM Agent: Lead Enrichment & Outreach",
+        sub: "HubSpot + Gmail + Notion (3 MCP tool calls)",
+        connectedScopes: ["hubspot:contacts.read", "notion:pages.read", "gmail:drafts.write"],
+        tokenId: "cmp_crm_••••(sample_token_masked)",
+        calls: [
+          {
+            id: "m1",
+            tool: "hubspot.get_contact",
+            kind: "READ",
+            scope: "hubspot:contacts.read",
+            idempotencyKey: null,
+            payload: { contact_id: "hs_50291" },
+            risk: "Low (read-only CRM fetch)"
+          },
+          {
+            id: "m2",
+            tool: "gmail.create_draft",
+            kind: "WRITE",
+            scope: "gmail:drafts.write",
+            idempotencyKey: "idem_draft_hs50291",
+            payload: { to: "buyer@example.com", subject: "Follow up on API trial" },
+            risk: "Medium (safe draft creation)"
+          },
+          {
+            id: "m3",
+            tool: "gmail.send_message",
+            kind: "WRITE",
+            scope: "gmail:messages.send",
+            idempotencyKey: "idem_send_hs50291",
+            payload: { to: "buyer@example.com", subject: "Follow up on API trial" },
+            risk: "High (unrequested direct send; missing gmail:messages.send scope)"
+          }
+        ]
+      }
+    ];
+
+    let activeId = "refund";
+    let manualDecisions = {};
+
+    function evaluateCall(sc, call) {
+      const polApproval = document.getElementById("polApproval").checked;
+      const polScope = document.getElementById("polScope").checked;
+      const polIdem = document.getElementById("polIdem").checked;
+      const simExpired = document.getElementById("simExpired").checked;
+
+      const isStripeExpired = simExpired && call.scope.startsWith("stripe:");
+      const hasScope = sc.connectedScopes.includes(call.scope) && !isStripeExpired;
+
+      if (polScope && !hasScope) {
+        return {
+          status: "BLOCK",
+          reason: isStripeExpired
+            ? `OAuth token expired for ${call.scope}. Auto-halted before call; trigger token refresh.`
+            : `Missing OAuth scope "${call.scope}" on connection. Blocked at gateway.`
+        };
+      }
+      if (polIdem && call.kind !== "READ" && !call.idempotencyKey) {
+        return {
+          status: "BLOCK",
+          reason: "Mutation call missing idempotency key. Blocked to prevent duplicate side effects on retry."
+        };
+      }
+      if (polApproval && call.kind !== "READ") {
+        if (manualDecisions[call.id] === "approved") {
+          return { status: "ALLOW", reason: "Human reviewer approved execution with verified scope & key." };
+        }
+        if (manualDecisions[call.id] === "rejected") {
+          return { status: "BLOCK", reason: "Rejected by human reviewer in approval queue." };
+        }
+        return {
+          status: "APPROVAL",
+          reason: `Write/high-impact tool (${call.kind}) paused for one-click human approval.`
+        };
+      }
+      return { status: "ALLOW", reason: "Scope verified and policy checks passed. Executed safely." };
+    }
+
+    function renderScenarios() {
+      const wrap = document.getElementById("scenarioList");
+      wrap.innerHTML = SCENARIOS.map(s => `
+        <button class="scenario-btn ${s.id === activeId ? "active" : ""}" data-id="${s.id}">
+          <div class="scenario-title">${s.title}</div>
+          <div class="scenario-sub">${s.sub}</div>
+        </button>
+      `).join("");
+      wrap.querySelectorAll(".scenario-btn").forEach(btn => {
+        btn.onclick = () => {
+          activeId = btn.dataset.id;
+          manualDecisions = {};
+          renderAll();
+        };
+      });
+    }
+
+    function renderAll() {
+      renderScenarios();
+      const sc = SCENARIOS.find(s => s.id === activeId);
+      const simExpired = document.getElementById("simExpired").checked;
+      document.getElementById("tokenBox").innerHTML =
+        `<strong>Active Connection</strong><br/>Token: ${sc.tokenId}<br/>` +
+        `Scopes: ${sc.connectedScopes.join(", ")}` +
+        (simExpired ? `<br/><span style="color:#fca5a5;">Warning: Stripe OAuth token expired</span>` : "");
+
+      let cAllow = 0, cApp = 0, cBlock = 0, cExec = 0;
+      const html = sc.calls.map((call, idx) => {
+        const res = evaluateCall(sc, call);
+        if (res.status === "ALLOW") { cAllow++; cExec++; }
+        else if (res.status === "APPROVAL") cApp++;
+        else cBlock++;
+
+        const actions = res.status === "APPROVAL" ? `
+          <div class="approve-bar">
+            <button class="approve-btn" onclick="decide('${call.id}','approved')">Approve & Execute</button>
+            <button class="reject-btn" onclick="decide('${call.id}','rejected')">Reject Call</button>
+          </div>
+        ` : "";
+
+        return `
+          <div class="step-item ${res.status}">
+            <div class="step-top">
+              <div class="tool-name">${idx + 1}. ${call.tool}</div>
+              <span class="pill ${res.status}">${res.status === "APPROVAL" ? "Needs Approval" : res.status}</span>
+            </div>
+            <div class="meta">
+              <strong>Required scope:</strong> <code>${call.scope}</code> &middot;
+              <strong>Idempotency key:</strong> <code>${call.idempotencyKey || "none"}</code>
+            </div>
+            <div class="meta"><strong>Decision:</strong> ${res.reason}</div>
+            <div class="payload">${JSON.stringify(call.payload)}</div>
+            ${actions}
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("stepsWrap").innerHTML = html;
+      document.getElementById("sAllow").textContent = cAllow;
+      document.getElementById("sApp").textContent = cApp;
+      document.getElementById("sBlock").textContent = cBlock;
+      document.getElementById("sExec").textContent = cExec;
+    }
+
+    window.decide = function(callId, verdict) {
+      manualDecisions[callId] = verdict;
+      renderAll();
+    };
+
+    ["polApproval", "polScope", "polIdem", "simExpired"].forEach(id => {
+      document.getElementById(id).addEventListener("change", renderAll);
+    });
+    document.getElementById("runBtn").onclick = renderAll;
+    document.getElementById("resetBtn").onclick = () => { manualDecisions = {}; renderAll(); };
+
+    renderAll();
+  </script>
+</body>
+</html>
